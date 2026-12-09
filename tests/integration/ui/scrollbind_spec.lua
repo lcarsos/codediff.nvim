@@ -1,6 +1,6 @@
 -- Regression tests for Neovim's native scrollbind in CodeDiff-shaped panes.
 
-local function make_window(lines, filler_count)
+local function make_window(lines, filler_count, filler_row, filler_above)
   vim.cmd("enew")
   local bufnr = vim.api.nvim_get_current_buf()
   vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
@@ -12,7 +12,7 @@ local function make_window(lines, filler_count)
     for i = 1, filler_count do
       virt_lines[i] = { { string.format("filler %02d", i), "Comment" } }
     end
-    vim.api.nvim_buf_set_extmark(bufnr, namespace, 19, 0, { virt_lines = virt_lines })
+    vim.api.nvim_buf_set_extmark(bufnr, namespace, filler_row, 0, { virt_lines = virt_lines, virt_lines_above = filler_above })
   end
 
   return vim.api.nvim_get_current_win()
@@ -57,6 +57,20 @@ describe("native scrollbind", function()
     assert.is_true(vim.wo[right].scrollbind)
   end)
 
+  it("keeps filler above line 1 aligned for a top insertion and a top modification", function()
+    local left = make_window(make_content("C", 60), 8, 0, true)
+    vim.cmd("rightbelow vsplit")
+    local right = make_window(vim.list_extend(make_content("I", 8), make_content("C", 60)))
+    local establish, left_buf, right_buf = require("codediff.ui.view.render").establish_scrollbind, vim.api.nvim_win_get_buf(left), vim.api.nvim_win_get_buf(right)
+
+    vim.api.nvim_set_current_win(left)
+    establish(left, right, left_buf, right_buf, { changes = { { original = { start_line = 1, end_line = 1 }, modified = { start_line = 1, end_line = 9 } } } }, { 1, 0 }, { 1, 0 })
+    assert.equals(8, vim.api.nvim_win_call(left, vim.fn.winsaveview).topfill)
+    vim.api.nvim_set_current_win(right)
+    vim.api.nvim_feedkeys("5\5", "nx", false)
+    assert.equals(3, vim.api.nvim_win_call(left, vim.fn.winsaveview).topfill)
+  end)
+
   it("keeps scrolling monotonic through a full-screen filler block", function()
     -- Neovim reverted #41519 in 0c9012f; version 0.13 alone no longer
     -- guarantees this upstream behavior. Keep the strict repro opt-in for
@@ -65,7 +79,7 @@ describe("native scrollbind", function()
       pending("Neovim #41519 was reverted; opt in with CODEDIFF_TEST_UPSTREAM_SCROLLBIND=1 on a fixed build")
     end
 
-    local left = make_window(make_content("C", 60), 30)
+    local left = make_window(make_content("C", 60), 30, 19)
     vim.cmd("rightbelow vsplit")
     local right_lines = make_content("C", 20)
     for i = 1, 30 do

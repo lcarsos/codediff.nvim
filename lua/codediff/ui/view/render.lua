@@ -42,7 +42,10 @@ function M.establish_scrollbind(orig_win, mod_win, orig_buf, mod_buf, lines_diff
       set_cursor(mod_win, { anchor_mod, 0 })
       vim.wo[orig_win].scrollbind = true
       vim.wo[mod_win].scrollbind = true
-      vim.cmd("syncbind")
+      vim.api.nvim_win_call(mod_win, function()
+        vim.cmd("keepjumps syncbind")
+        vim.cmd([[execute "normal! \<Ignore>"]])
+      end)
       return
     end
   end
@@ -53,6 +56,10 @@ function M.establish_scrollbind(orig_win, mod_win, orig_buf, mod_buf, lines_diff
   set_cursor(mod_win, { 1, 0 })
   vim.wo[orig_win].scrollbind = true
   vim.wo[mod_win].scrollbind = true
+  vim.api.nvim_win_call(mod_win, function()
+    vim.cmd("keepjumps syncbind")
+    vim.cmd([[execute "normal! \<Ignore>"]])
+  end)
   set_cursor(orig_win, orig_cursor)
   set_cursor(mod_win, mod_cursor)
 end
